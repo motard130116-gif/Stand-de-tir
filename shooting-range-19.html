@@ -1,0 +1,1149 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Stand de Tir</title>
+<style>
+  :root{
+    --bg-deep:#0a0d14;
+    --bg-panel:#12161f;
+    --amber:#ffb020;
+    --amber-dim:#8a5c14;
+    --laser:#3dffb0;
+    --red:#ff3b3b;
+    --paper:#e8e4d8;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none;}
+  html,body{
+    margin:0; padding:0; width:100%; height:100%; overflow:hidden;
+    background:var(--bg-deep);
+    font-family:'Courier New', monospace;
+    touch-action:none;
+  }
+  #wrap{position:relative; width:100vw; height:100vh;}
+  canvas{display:block; width:100%; height:100%; cursor:none;}
+
+  #hud{
+    position:absolute; top:0; left:0; width:100%;
+    display:flex; justify-content:center; align-items:center; gap:14px;
+    padding:16px 18px; pointer-events:none;
+    z-index:5;
+  }
+  .hud-block{
+    background:rgba(18,22,31,0.75);
+    border:1px solid var(--amber-dim);
+    padding:8px 14px;
+    color:var(--amber);
+    letter-spacing:2px;
+    font-size:13px;
+    min-width:96px;
+    text-align:center;
+  }
+  .hud-block b{
+    display:block;
+    font-size:22px;
+    color:var(--paper);
+    letter-spacing:1px;
+    margin-top:2px;
+  }
+  #levelLabel b{color:var(--laser);}
+  .clicksLine{
+    display:block;
+    margin-top:6px;
+    font-size:9px;
+    letter-spacing:1px;
+    color:var(--amber-dim);
+  }
+  .clicksLine b{
+    font-size:13px;
+    color:var(--red);
+    margin-top:1px;
+  }
+
+  #banner{
+    position:absolute; top:50%; left:50%;
+    transform:translate(-50%,-50%);
+    text-align:center;
+    color:var(--paper);
+    z-index:10;
+    pointer-events:none;
+    opacity:0;
+    transition:opacity .4s ease;
+  }
+  #banner.show{opacity:1;}
+  #banner .big{
+    font-size:34px; color:var(--amber);
+    letter-spacing:4px; text-shadow:0 0 18px rgba(255,176,32,0.5);
+  }
+  #banner .small{
+    font-size:14px; color:var(--laser); letter-spacing:3px; margin-top:6px;
+  }
+
+  #startScreen, #winScreen{
+    position:absolute; inset:0; z-index:20;
+    background:rgba(10,13,20,0.96);
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center; color:var(--paper); padding:30px;
+  }
+  #winScreen{display:none;}
+  h1{
+    color:var(--amber); font-size:28px; letter-spacing:5px; margin:0 0 6px 0;
+    text-shadow:0 0 20px rgba(255,176,32,0.4);
+  }
+  .subtitle{color:var(--laser); font-size:12px; letter-spacing:3px; margin-bottom:26px;}
+  .rules{
+    text-align:left; font-size:13px; line-height:1.9; color:var(--paper);
+    background:var(--bg-panel); border:1px solid var(--amber-dim);
+    padding:16px 20px; max-width:340px; margin-bottom:26px;
+  }
+  .rules b{color:var(--amber);}
+  button{
+    background:var(--amber); color:#1a1200; border:none;
+    padding:14px 34px; font-size:15px; letter-spacing:3px;
+    font-family:'Courier New', monospace; font-weight:bold;
+    cursor:pointer;
+  }
+  button:active{transform:scale(0.96);}
+
+  #crosshair{
+    position:absolute; width:46px; height:46px; pointer-events:none;
+    transform:translate(-50%,-50%); z-index:8; display:none;
+  }
+  #crosshair::before, #crosshair::after{
+    content:''; position:absolute; background:var(--laser);
+  }
+  #crosshair::before{ left:50%; top:0; width:2px; height:100%; transform:translateX(-1px); }
+  #crosshair::after{ top:50%; left:0; height:2px; width:100%; transform:translateY(-1px); }
+
+  #victoryScreen{
+    position:absolute; inset:0; z-index:24;
+    background:radial-gradient(circle at 50% 50%, rgba(255,176,32,0.25), rgba(10,13,20,0.98) 70%);
+    display:none; align-items:center; justify-content:center;
+    overflow:hidden;
+  }
+  #victoryText{
+    font-family:'Courier New', monospace; font-weight:bold;
+    font-size:64px; letter-spacing:10px;
+    color:var(--amber);
+    text-shadow:0 0 30px rgba(255,176,32,0.9), 0 0 60px rgba(255,59,59,0.6);
+    z-index:2;
+    animation: victoryPop 0.5s ease-out;
+  }
+  @keyframes victoryPop{
+    0%{ transform:scale(0.2); opacity:0; }
+    60%{ transform:scale(1.15); opacity:1; }
+    100%{ transform:scale(1); opacity:1; }
+  }
+  #victoryBurst{
+    position:absolute; inset:0;
+    background:
+      radial-gradient(circle at 20% 30%, rgba(255,176,32,0.9) 0, transparent 3%),
+      radial-gradient(circle at 80% 25%, rgba(61,255,176,0.9) 0, transparent 2%),
+      radial-gradient(circle at 30% 75%, rgba(255,59,59,0.9) 0, transparent 3%),
+      radial-gradient(circle at 70% 80%, rgba(255,176,32,0.9) 0, transparent 2%),
+      radial-gradient(circle at 50% 15%, rgba(61,255,176,0.9) 0, transparent 2%),
+      radial-gradient(circle at 85% 60%, rgba(255,59,59,0.9) 0, transparent 2%),
+      radial-gradient(circle at 12% 55%, rgba(255,176,32,0.9) 0, transparent 2%);
+    animation: burstExpand 0.7s ease-out;
+    z-index:1;
+  }
+  @keyframes burstExpand{
+    0%{ transform:scale(0); opacity:1; }
+    100%{ transform:scale(3.2); opacity:0; }
+  }
+
+  #defeatScreen{
+    position:absolute; inset:0; z-index:24;
+    background:radial-gradient(circle at 50% 20%, rgba(255,59,59,0.25), rgba(10,13,20,0.98) 70%);
+    display:none; flex-direction:column; align-items:center; justify-content:flex-start;
+    overflow:hidden;
+  }
+  #defeatThumb{
+    font-size:90px;
+    margin-top:8%;
+    filter: drop-shadow(0 0 20px rgba(255,59,59,0.7));
+    animation: thumbFall 5s linear forwards;
+  }
+  @keyframes thumbFall{
+    0%{ transform:translateY(0) rotate(0deg); opacity:1; }
+    100%{ transform:translateY(70vh) rotate(-15deg); opacity:1; }
+  }
+  #defeatText{
+    font-family:'Courier New', monospace; font-weight:bold;
+    font-size:56px; letter-spacing:8px;
+    color:var(--red);
+    text-shadow:0 0 30px rgba(255,59,59,0.9);
+    margin-top:24px;
+    animation: victoryPop 0.5s ease-out;
+  }
+
+  #levelEndScreen{
+    position:absolute; inset:0; z-index:22;
+    background:rgba(10,13,20,0.96);
+    display:none; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center; color:var(--paper); padding:30px;
+  }
+  .endBtns{
+    display:flex; flex-direction:column; gap:18px; margin-top:24px; width:280px;
+  }
+  .endBtn{
+    padding:16px 20px; font-size:14px; letter-spacing:2px;
+    font-family:'Courier New', monospace; font-weight:bold; cursor:pointer;
+    border:none; color:#0e0e0e;
+  }
+  .endBtn:active{transform:scale(0.96);}
+  .continueBtn{background:var(--laser);}
+  .saveBtn{background:var(--amber);}
+  .stopBtn{background:var(--red); color:#fff;}
+  .restartEndBtn{background:#7a8bff;}
+  #levelEndTitle.defeatTitle{color:var(--red);}
+
+  #speedBlock{
+    text-align:center;
+  }
+  #speedBlock b{
+    display:block;
+    font-size:22px;
+    color:var(--paper);
+    letter-spacing:1px;
+    margin-top:2px;
+  }
+  .speedBtns{
+    display:flex; gap:6px; margin-top:6px;
+  }
+  .speedBtn{
+    flex:1;
+    background:var(--bg-panel); color:var(--amber); border:1px solid var(--amber-dim);
+    padding:6px 8px; font-size:11px; letter-spacing:1px;
+    font-family:'Courier New', monospace; font-weight:bold; cursor:pointer;
+  }
+  .speedBtn:active{transform:scale(0.94);}
+  .speedBtn:disabled{opacity:0.35; cursor:default;}
+  #speedDownBtn{color:var(--red); border-color:var(--red);}
+  #speedUpBtn{color:var(--laser); border-color:var(--laser);}
+  .contactBtn{background:#3ad1b0; color:#0e0e0e;}
+
+  #contactScreen{
+    position:absolute; inset:0; z-index:30;
+    background:rgba(10,13,20,0.97);
+    display:none; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center; color:var(--paper); padding:24px;
+  }
+  #contactScreen h1{font-size:22px; letter-spacing:2px; margin-bottom:6px;}
+  #contactScreen .subtitle{font-size:12px; opacity:0.75; margin-bottom:18px;}
+  #contactForm{display:flex; flex-direction:column; gap:12px; width:100%; max-width:320px;}
+  #contactForm input, #contactForm textarea{
+    font-family:'Courier New', monospace; font-size:14px; padding:12px;
+    border:1px solid var(--amber-dim); background:var(--bg-panel); color:var(--paper);
+    border-radius:4px; resize:none;
+  }
+  #contactForm textarea{min-height:100px;}
+  #contactSendBtn{
+    padding:14px 20px; font-size:14px; letter-spacing:2px;
+    font-family:'Courier New', monospace; font-weight:bold; cursor:pointer;
+    border:none; color:#0e0e0e; background:#3ad1b0; border-radius:4px;
+  }
+  #contactSendBtn:active{transform:scale(0.96);}
+  #contactSendBtn:disabled{opacity:0.5;}
+  #contactCloseBtn{
+    margin-top:16px; padding:10px 18px; font-size:12px; letter-spacing:1px;
+    font-family:'Courier New', monospace; cursor:pointer;
+    border:1px solid var(--amber-dim); color:var(--paper); background:transparent; border-radius:4px;
+  }
+  #contactStatus{font-size:12px; margin-top:10px; min-height:16px;}
+
+  .linkBtn{
+    margin-top:16px; background:none; border:none;
+    color:var(--laser); font-family:'Courier New', monospace; font-size:12px;
+    letter-spacing:1px; text-decoration:underline; cursor:pointer;
+  }
+  .savBtn{
+    margin-top:12px; padding:10px 18px; font-size:12px; letter-spacing:1px;
+    font-family:'Courier New', monospace; font-weight:bold; cursor:pointer;
+    border:1px solid #3ad1b0; color:#3ad1b0; background:transparent; border-radius:20px;
+  }
+  .savBtn:active{transform:scale(0.96);}
+
+  #answersScreen{
+    position:absolute; inset:0; z-index:30;
+    background:rgba(10,13,20,0.97);
+    display:none; flex-direction:column; align-items:center;
+    text-align:center; color:var(--paper); padding:24px 20px;
+  }
+  #answersScreen h1{font-size:20px; letter-spacing:2px; margin-bottom:6px;}
+  #answersScreen .subtitle{font-size:12px; opacity:0.75; margin-bottom:16px;}
+  #answersList{
+    width:100%; max-width:340px; overflow-y:auto; flex:1;
+    display:flex; flex-direction:column; gap:12px;
+  }
+  .qaCard{
+    background:var(--bg-panel); border:1px solid var(--amber-dim);
+    border-radius:6px; padding:12px; text-align:left;
+  }
+  .qaCard .q{font-size:13px; color:var(--amber); margin-bottom:12px;}
+  .qaMeta{font-size:10px; opacity:0.55; margin-bottom:4px; letter-spacing:0.5px;}
+  .qaCard .a{font-size:13px; color:var(--paper); white-space:pre-wrap;}
+  .qaEmpty{font-size:13px; opacity:0.6; margin-top:20px;}
+  #answersCloseBtn{
+    margin-top:16px; padding:10px 18px; font-size:12px; letter-spacing:1px;
+    font-family:'Courier New', monospace; cursor:pointer;
+    border:1px solid var(--amber-dim); color:var(--paper); background:transparent; border-radius:4px;
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game"></canvas>
+  <div id="crosshair"></div>
+
+  <div id="hud">
+    <div class="hud-block" id="levelLabel">NIVEAU<b>1</b></div>
+    <div class="hud-block" id="speedBlock" style="display:none; pointer-events:auto;">
+      VITESSE<b id="speedValueLabel">X1</b>
+      <div class="speedBtns">
+        <button id="speedDownBtn" class="speedBtn">MOINS</button>
+        <button id="speedUpBtn" class="speedBtn">PLUS</button>
+      </div>
+    </div>
+    <div class="hud-block" id="scoreLabel">SCORE<b>0 / 10</b><span class="clicksLine">CLICS<b id="clickLabel">15</b></span></div>
+  </div>
+
+  <div id="banner"><div class="big"></div><div class="small"></div></div>
+
+  <div id="victoryScreen">
+    <div id="victoryBurst"></div>
+    <div id="victoryText">VICTOIRE</div>
+  </div>
+
+  <div id="defeatScreen">
+    <div id="defeatThumb">&#128078;</div>
+    <div id="defeatText">DEFAITE</div>
+  </div>
+
+  <div id="levelEndScreen">
+    <h1 id="levelEndTitle">NIVEAU FRANCHI</h1>
+    <div class="subtitle" id="levelEndSubtitle">NIVEAU 1 TERMINE</div>
+    <div class="endBtns">
+      <button id="continueBtn" class="endBtn continueBtn">NIVEAU SUIVANT</button>
+      <button id="saveBtn" class="endBtn saveBtn">SAUVEGARDER</button>
+      <button id="stopBtn" class="endBtn stopBtn">ARRETER</button>
+      <button id="restartFromEndBtn" class="endBtn restartEndBtn">RECOMMENCER</button>
+      <button id="openContactBtn" class="endBtn contactBtn">POSER UNE QUESTION</button>
+    </div>
+  </div>
+
+  <div id="contactScreen">
+    <h1>UNE QUESTION ?</h1>
+    <div class="subtitle">Envoie ta question, remarque ou signalement de bug.</div>
+    <form id="contactForm">
+      <input type="text" id="contactName" placeholder="Ton prenom (optionnel)" autocomplete="off">
+      <textarea id="contactMessage" placeholder="Ta question ou ton message..." required></textarea>
+      <button type="submit" id="contactSendBtn">ENVOYER</button>
+    </form>
+    <div id="contactStatus"></div>
+    <button id="contactCloseBtn">FERMER</button>
+  </div>
+
+  <div id="startScreen">
+    <h1>STAND DE TIR</h1>
+    <div class="subtitle">20 NIVEAUX &mdash; VISE ET TIRE</div>
+    <div class="rules">
+      <b>Niveau 1</b> — 5 cibles fixes, 10 points pour passer.<br>
+      <b>Niveau 2+</b> — les cibles se déplacent, vitesse = niveau (jusqu'à x20).<br>
+      <b>15 clics max</b> par niveau, touché ou raté, sinon c'est la défaite !<br>
+      20 niveaux au total, 10 points par niveau pour avancer.
+    </div>
+    <button id="startBtn">COMMENCER</button>
+    <button id="openAnswersBtn" class="linkBtn">VOIR LES REPONSES</button>
+    <button id="openContactFromStartBtn" class="savBtn">💬 SAV / QUESTIONS</button>
+  </div>
+
+  <div id="answersScreen">
+    <h1>QUESTIONS &amp; REPONSES</h1>
+    <div class="subtitle">Questions posees par les joueurs</div>
+    <div id="answersList"></div>
+    <button id="answersCloseBtn">FERMER</button>
+  </div>
+
+  <div id="winScreen">
+    <h1>🎯 VICTOIRE 🎯</h1>
+    <div class="subtitle">TU AS TERMINÉ LES 20 NIVEAUX</div>
+    <button id="restartBtn">REJOUER</button>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+  // ==== CONFIGURATION FIREBASE ====
+  // Remplace les valeurs ci-dessous par celles de TON projet Firebase
+  // (Console Firebase > Parametres du projet > Tes applications > SDK config)
+  const firebaseConfig = {
+    apiKey: "AIzaSyCbrrgPqTC1KnAR3jezALa-sM6TnGC37L4",
+    authDomain: "stand-de-tir-4b275.firebaseapp.com",
+    projectId: "stand-de-tir-4b275",
+    storageBucket: "stand-de-tir-4b275.firebasestorage.app",
+    messagingSenderId: "134579272592",
+    appId: "1:134579272592:web:ab8061c9d538c4f4161115"
+  };
+  let db = null;
+  try{
+    firebase.initializeApp(firebaseConfig);
+    db = firebase.firestore();
+  }catch(e){
+    console.warn("Firebase non configure :", e);
+  }
+</script>
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const crosshair = document.getElementById('crosshair');
+const scoreLabel = document.querySelector('#scoreLabel b');
+const clickLabel = document.getElementById('clickLabel');
+const levelLabel = document.querySelector('#levelLabel b');
+const banner = document.getElementById('banner');
+const startScreen = document.getElementById('startScreen');
+const winScreen = document.getElementById('winScreen');
+const speedBlock = document.getElementById('speedBlock');
+const speedValueLabel = document.getElementById('speedValueLabel');
+const speedDownBtn = document.getElementById('speedDownBtn');
+const speedUpBtn = document.getElementById('speedUpBtn');
+const victoryScreen = document.getElementById('victoryScreen');
+const defeatScreen = document.getElementById('defeatScreen');
+const levelEndScreen = document.getElementById('levelEndScreen');
+const levelEndTitle = document.getElementById('levelEndTitle');
+const levelEndSubtitle = document.getElementById('levelEndSubtitle');
+const continueBtn = document.getElementById('continueBtn');
+const saveBtn = document.getElementById('saveBtn');
+const stopBtn = document.getElementById('stopBtn');
+const restartFromEndBtn = document.getElementById('restartFromEndBtn');
+
+function resize(){
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// ---------- Audio (procedural, no assets) ----------
+let audioCtx;
+function getAudioCtx(){
+  if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+function beep(freq, dur, type){
+  try{
+    const ctxA = getAudioCtx();
+    const o = ctxA.createOscillator();
+    const g = ctxA.createGain();
+    o.type = type || 'square';
+    o.frequency.value = freq;
+    g.gain.value = 0.08;
+    o.connect(g); g.connect(ctxA.destination);
+    o.start();
+    g.gain.exponentialRampToValueAtTime(0.001, ctxA.currentTime + dur);
+    o.stop(ctxA.currentTime + dur);
+  }catch(e){}
+}
+
+// Explosion sound for successful hits: filtered noise burst + a low thump.
+function sndHit(){
+  try{
+    const ctxA = getAudioCtx();
+    const dur = 0.35;
+    const bufferSize = Math.floor(ctxA.sampleRate * dur);
+    const buffer = ctxA.createBuffer(1, bufferSize, ctxA.sampleRate);
+    const data = buffer.getChannelData(0);
+    for(let i=0;i<bufferSize;i++){
+      data[i] = (Math.random()*2-1) * Math.pow(1 - i/bufferSize, 2);
+    }
+    const noise = ctxA.createBufferSource();
+    noise.buffer = buffer;
+    const filter = ctxA.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(2200, ctxA.currentTime);
+    filter.frequency.exponentialRampToValueAtTime(140, ctxA.currentTime + dur);
+    const g = ctxA.createGain();
+    g.gain.setValueAtTime(0.35, ctxA.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, ctxA.currentTime + dur);
+    noise.connect(filter); filter.connect(g); g.connect(ctxA.destination);
+    noise.start();
+
+    // low thump underneath
+    const o = ctxA.createOscillator();
+    const og = ctxA.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(120, ctxA.currentTime);
+    o.frequency.exponentialRampToValueAtTime(40, ctxA.currentTime + 0.2);
+    og.gain.setValueAtTime(0.3, ctxA.currentTime);
+    og.gain.exponentialRampToValueAtTime(0.001, ctxA.currentTime + 0.22);
+    o.connect(og); og.connect(ctxA.destination);
+    o.start(); o.stop(ctxA.currentTime + 0.22);
+  }catch(e){}
+}
+
+const sndMiss = () => beep(160, 0.08, 'sawtooth');
+const sndLevelUp = () => { beep(523,0.1); setTimeout(()=>beep(659,0.1),100); setTimeout(()=>beep(784,0.15),200); };
+const sndWin = () => { [523,659,784,1046].forEach((f,i)=>setTimeout(()=>beep(f,0.18),i*130)); };
+
+// ---------- Light background rock riff (procedural loop) ----------
+let musicOn = false;
+let musicTimer = null;
+let musicMasterGain = null;
+const RIFF_BPM = 100;
+const RIFF_STEP = 60 / RIFF_BPM / 2; // eighth notes
+// driving power-chord riff: root, root, fifth, root octave (low register)
+const RIFF_NOTES = [82.41, 82.41, 110.00, 82.41, 98.00, 82.41, 110.00, 73.42];
+let riffStep = 0;
+
+// Soft distortion curve for a warmer, less harsh "electric guitar" tone.
+function makeDistortionCurve(amount){
+  const samples = 256;
+  const curve = new Float32Array(samples);
+  for(let i=0;i<samples;i++){
+    const x = (i * 2) / samples - 1;
+    curve[i] = Math.tanh(x * amount);
+  }
+  return curve;
+}
+
+function playGuitarChord(freq, t, dur){
+  const ctxA = getAudioCtx();
+  // Two detuned oscillators (root + fifth) through a gentle distortion and
+  // a lowpass filter, so it reads as a soft overdriven guitar, not a buzz.
+  const shaper = ctxA.createWaveShaper();
+  shaper.curve = makeDistortionCurve(3.2);
+  shaper.oversample = '2x';
+
+  const filter = ctxA.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.value = 1400;
+  filter.Q.value = 0.5;
+
+  const g = ctxA.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(0.11, t + 0.015);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+
+  shaper.connect(filter);
+  filter.connect(g);
+  g.connect(musicMasterGain);
+
+  [freq, freq*1.501, freq*2].forEach((f, i)=>{
+    const o = ctxA.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.value = f;
+    o.detune.value = (i-1)*4;
+    o.connect(shaper);
+    o.start(t); o.stop(t + dur);
+  });
+}
+
+function playDrumHit(t, isSnare){
+  const ctxA = getAudioCtx();
+  const dur = isSnare ? 0.14 : 0.11;
+  const bufferSize = Math.floor(ctxA.sampleRate * dur);
+  const buffer = ctxA.createBuffer(1, bufferSize, ctxA.sampleRate);
+  const data = buffer.getChannelData(0);
+  for(let i=0;i<bufferSize;i++) data[i] = (Math.random()*2-1) * Math.pow(1 - i/bufferSize, 1.5);
+  const noise = ctxA.createBufferSource();
+  noise.buffer = buffer;
+  const filter = ctxA.createBiquadFilter();
+  filter.type = isSnare ? 'highpass' : 'lowpass';
+  filter.frequency.value = isSnare ? 1400 : 150;
+  const g = ctxA.createGain();
+  g.gain.setValueAtTime(isSnare ? 0.09 : 0.16, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  noise.connect(filter); filter.connect(g); g.connect(musicMasterGain);
+  noise.start(t);
+}
+
+function scheduleRiffStep(){
+  if(!musicOn) return;
+  const ctxA = getAudioCtx();
+  const t = ctxA.currentTime + 0.03;
+  const note = RIFF_NOTES[riffStep % RIFF_NOTES.length];
+  playGuitarChord(note, t, RIFF_STEP * 0.95);
+  // light drums: kick on even steps, snare on step 4
+  if(riffStep % 2 === 0) playDrumHit(t, false);
+  if(riffStep % 8 === 4) playDrumHit(t, true);
+  riffStep++;
+  musicTimer = setTimeout(scheduleRiffStep, RIFF_STEP * 1000);
+}
+
+function startMusic(){
+  if(musicOn) return;
+  musicOn = true;
+  riffStep = 0;
+  const ctxA = getAudioCtx();
+  if(!musicMasterGain){
+    musicMasterGain = ctxA.createGain();
+    musicMasterGain.connect(ctxA.destination);
+  }
+  musicMasterGain.gain.value = 0.5; // overall background volume, kept light
+  scheduleRiffStep();
+}
+function stopMusic(){
+  musicOn = false;
+  if(musicTimer) clearTimeout(musicTimer);
+}
+
+// ---------- Game state ----------
+const TARGET_COUNT = 5;
+const POINTS_PER_HIT = 1;
+const HIT_TOLERANCE = 1.3; // marge raisonnable (+30%) pour absorber l'imprecision naturelle du doigt sur mobile
+const BONUS_TARGET_POINTS = 4;
+const BONUS_TARGET_LEVEL = 8; // orange secret target unlocks from this level
+const BONUS_TARGET_EVERY_N_SHOTS = 10; // appears once, on the 10th shot of the level
+const WIN_SCORE = 10;
+const MAX_LEVEL = 20;
+
+// From level 6 onward, the speed multiplier equals the level number itself
+// (x6, x7, x8, x9, x10). The player can only lower it, down to a fixed
+// floor of x2, using the minus button; the plus button restores the
+// level's natural (max) speed for that level.
+const MIN_SPEED_MULT = 2;
+
+function naturalMultiplierForLevel(lvl){
+  return lvl; // x1 at level 1, up to x20 at level 20
+}
+
+function speedMultiplierForRank(mult){
+  // "rank" is now just the multiplier value directly.
+  return mult;
+}
+
+function naturalRankForLevel(lvl){
+  return naturalMultiplierForLevel(lvl);
+}
+
+let level = 1;
+let score = 0;
+let running = false;
+let targets = [];
+let flashes = []; // hit/miss visual feedback
+let lastTime = 0;
+let speedRank = 1; // current active speed multiplier (equals level from level 6 on)
+const SPEED_PENALTY_LEVEL = 6; // buttons cost/refund a point from this level on
+const MAX_SHOTS_PER_LEVEL = 15; // total clicks (hit or miss) allowed before defeat
+
+// Secret orange bonus target: from BONUS_TARGET_LEVEL onward, once per level,
+// on the BONUS_TARGET_EVERY_N_SHOTStth shot it appears among the targets.
+let shotCount = 0;
+let bonusSpawnedThisLevel = false;
+
+// Level 3 invisibility cycle
+const CYCLE_TIME = 2000; // 2s visible, 2s invisible
+let cycleTimer = 0;
+let cyclesVisible = true;
+
+function rand(min,max){ return Math.random()*(max-min)+min; }
+
+function hudSafeTop(){
+  // Keep targets clear of the HUD bar so players never tap it by accident.
+  return Math.max(canvas.height*0.18, 100);
+}
+
+function makeTarget(isBonus){
+  const r = Math.min(canvas.width, canvas.height) * 0.055;
+  const margin = r + 20;
+  const x = rand(margin, canvas.width - margin);
+  const y = rand(hudSafeTop(), canvas.height - margin - canvas.height*0.05);
+  let vx = 0, vy = 0;
+  if(level >= 2){
+    const speed = rand(60, 130) * speedMultiplierForRank(speedRank);
+    const ang = rand(0, Math.PI*2);
+    vx = Math.cos(ang)*speed;
+    vy = Math.sin(ang)*speed;
+  }
+  return { x, y, r, vx, vy, visible:true, scale:1, popTime:0, bonus: !!isBonus };
+}
+
+function initLevel(){
+  targets = [];
+  for(let i=0;i<TARGET_COUNT;i++) targets.push(makeTarget());
+  cycleTimer = 0;
+  cyclesVisible = true;
+  // shotCount is NOT reset here (initLevel runs on level start AND on retry);
+  // it's reset explicitly in startGame(), retryLevel(), and goToNextLevel().
+  bonusSpawnedThisLevel = false;
+}
+
+function startGame(){
+  stopMusic();
+  level = 1;
+  score = 0;
+  speedRank = 1;
+  shotCount = 0;
+  running = true;
+  startScreen.style.display = 'none';
+  winScreen.style.display = 'none';
+  crosshair.style.display = 'block';
+  updateHUD();
+  initLevel();
+  showBanner('NIVEAU 1', 'CIBLES FIXES', 1200);
+  lastTime = performance.now();
+  requestAnimationFrame(loop);
+  startMusic();
+}
+
+function updateHUD(){
+  scoreLabel.textContent = score + ' / ' + WIN_SCORE;
+  clickLabel.textContent = Math.max(0, MAX_SHOTS_PER_LEVEL - shotCount);
+  levelLabel.textContent = level;
+  speedValueLabel.textContent = 'X' + speedMultiplierForRank(speedRank);
+  speedBlock.style.display = 'block';
+  speedDownBtn.disabled = speedRank <= MIN_SPEED_MULT;
+  speedUpBtn.disabled = speedRank >= naturalRankForLevel(level);
+}
+
+function showBanner(big, small, duration){
+  banner.querySelector('.big').textContent = big;
+  banner.querySelector('.small').textContent = small;
+  banner.classList.add('show');
+  clearTimeout(showBanner._t);
+  showBanner._t = setTimeout(()=> banner.classList.remove('show'), duration || 1000);
+}
+
+function bannerTextFor(lvl){
+  if(lvl === 1) return 'CIBLES FIXES';
+  return 'VITESSE X' + speedMultiplierForRank(speedRank);
+}
+
+function nextLevel(){
+  if(level < MAX_LEVEL){
+    // Pause between levels: show a festive victory screen first, then
+    // let the player choose whether to continue, save, stop, or restart.
+    running = false;
+    stopMusic();
+    sndWin();
+    victoryScreen.style.display = 'flex';
+    setTimeout(()=>{
+      victoryScreen.style.display = 'none';
+      isDefeat = false;
+      levelEndTitle.textContent = 'NIVEAU FRANCHI';
+      levelEndTitle.classList.remove('defeatTitle');
+      continueBtn.textContent = 'NIVEAU SUIVANT';
+      levelEndSubtitle.textContent = 'NIVEAU ' + level + ' TERMINE';
+      levelEndScreen.style.display = 'flex';
+    }, 1400);
+  } else {
+    // Won the final level
+    running = false;
+    stopMusic();
+    sndWin();
+    setTimeout(()=>{ winScreen.style.display = 'flex'; crosshair.style.display='none'; }, 300);
+  }
+}
+
+let isDefeat = false;
+
+function triggerDefeat(){
+  running = false;
+  stopMusic();
+  sndMiss();
+  isDefeat = true;
+  defeatScreen.style.display = 'flex';
+  setTimeout(()=>{
+    defeatScreen.style.display = 'none';
+    levelEndTitle.textContent = 'DEFAITE';
+    levelEndTitle.classList.add('defeatTitle');
+    continueBtn.textContent = 'REESSAYER';
+    levelEndSubtitle.textContent = 'NIVEAU ' + level + ' — PLUS DE TIRS';
+    levelEndScreen.style.display = 'flex';
+  }, 5000);
+}
+
+function retryLevel(){
+  score = 0;
+  shotCount = 0;
+  speedRank = naturalRankForLevel(level);
+  updateHUD();
+  initLevel();
+  levelEndScreen.style.display = 'none';
+  running = true;
+  showBanner('NIVEAU ' + level, bannerTextFor(level), 1400);
+  lastTime = performance.now();
+  requestAnimationFrame(loop);
+  startMusic();
+}
+
+function goToNextLevel(){
+  level++;
+  score = 0;
+  shotCount = 0;
+  // speed starts at the new level's natural (max) multiplier
+  speedRank = naturalRankForLevel(level);
+  updateHUD();
+  initLevel();
+  levelEndScreen.style.display = 'none';
+  running = true;
+  showBanner('NIVEAU ' + level, bannerTextFor(level), 1400);
+  lastTime = performance.now();
+  requestAnimationFrame(loop);
+  startMusic();
+}
+
+function saveGame(){
+  try{
+    const saveData = { level, score, speedRank };
+    localStorage.setItem('standDeTirSave', JSON.stringify(saveData));
+  }catch(e){}
+}
+
+function loadGame(){
+  try{
+    const raw = localStorage.getItem('standDeTirSave');
+    if(!raw) return null;
+    return JSON.parse(raw);
+  }catch(e){ return null; }
+}
+
+continueBtn.addEventListener('click', ()=>{
+  if(isDefeat) retryLevel();
+  else goToNextLevel();
+});
+
+saveBtn.addEventListener('click', ()=>{
+  saveGame();
+  saveBtn.textContent = 'SAUVEGARDE !';
+  setTimeout(()=>{ saveBtn.textContent = 'SAUVEGARDER'; }, 1200);
+});
+
+stopBtn.addEventListener('click', ()=>{
+  levelEndScreen.style.display = 'none';
+  crosshair.style.display = 'none';
+  startScreen.style.display = 'flex';
+});
+
+restartFromEndBtn.addEventListener('click', ()=>{
+  levelEndScreen.style.display = 'none';
+  startGame();
+});
+
+// Speed buttons: available from level 2 onward. From SPEED_PENALTY_LEVEL
+// onward, lowering the speed costs a point and raising it back refunds one.
+speedDownBtn.addEventListener('click', ()=>{
+  if(!running || speedRank <= MIN_SPEED_MULT) return;
+  speedRank--;
+  if(level >= SPEED_PENALTY_LEVEL){
+    score = Math.max(0, score - 1);
+  }
+  updateHUD();
+});
+
+speedUpBtn.addEventListener('click', ()=>{
+  if(!running) return;
+  const ceiling = naturalRankForLevel(level);
+  if(speedRank >= ceiling) return;
+  speedRank++;
+  if(level >= SPEED_PENALTY_LEVEL){
+    score = Math.min(WIN_SCORE, score + 1);
+    if(score >= WIN_SCORE){ nextLevel(); return; }
+  }
+  updateHUD();
+});
+
+// ---------- Input ----------
+function getPos(e){
+  const rect = canvas.getBoundingClientRect();
+  const p = e.touches ? e.touches[0] : e;
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  return { x: (p.clientX - rect.left) * scaleX, y: (p.clientY - rect.top) * scaleY };
+}
+
+function getCssPos(e){
+  const rect = canvas.getBoundingClientRect();
+  const p = e.touches ? e.touches[0] : e;
+  return { x: (p.clientX - rect.left), y: (p.clientY - rect.top) };
+}
+
+function moveCrosshair(x,y){
+  crosshair.style.left = x + 'px';
+  crosshair.style.top = y + 'px';
+}
+
+function maybeSpawnBonusTarget(){
+  if(level < BONUS_TARGET_LEVEL || bonusSpawnedThisLevel) return;
+  if(shotCount === BONUS_TARGET_EVERY_N_SHOTS){
+    bonusSpawnedThisLevel = true;
+    // Replace a random target with the bonus one, keep the total count the same.
+    const idx = Math.floor(rand(0, targets.length));
+    targets[idx] = makeTarget(true);
+  }
+}
+
+function shoot(x,y){
+  if(!running) return;
+  let hitAny = false;
+  shotCount++;
+  for(const t of targets){
+    if(!t.visible) continue;
+    const d = Math.hypot(t.x - x, t.y - y);
+    if(d <= t.r * HIT_TOLERANCE){
+      hitAny = true;
+      const gain = t.bonus ? BONUS_TARGET_POINTS : POINTS_PER_HIT;
+      score = Math.min(score + gain, WIN_SCORE);
+      flashes.push({x:t.x, y:t.y, r:t.r, life:1, color: t.bonus ? '#ffb020' : '#3dffb0'});
+      sndHit();
+      // respawn this target elsewhere (bonus target does not come back)
+      const idx = targets.indexOf(t);
+      targets[idx] = makeTarget();
+      updateHUD();
+      if(score >= WIN_SCORE){ nextLevel(); }
+      break;
+    }
+  }
+  if(!hitAny){
+    flashes.push({x, y, r:14, life:1, color:'#ff3b3b'});
+    sndMiss();
+  }
+  updateHUD();
+  if(running && shotCount >= MAX_SHOTS_PER_LEVEL){
+    triggerDefeat();
+    return;
+  }
+  maybeSpawnBonusTarget();
+}
+
+canvas.addEventListener('pointerdown', (e)=>{
+  const cssPos = getCssPos(e);
+  moveCrosshair(cssPos.x, cssPos.y);
+  const {x,y} = getPos(e);
+  shoot(x,y);
+});
+canvas.addEventListener('pointermove', (e)=>{
+  const {x,y} = getCssPos(e);
+  moveCrosshair(x,y);
+});
+
+// ---------- Update & draw ----------
+function update(dt){
+  // move targets
+  for(const t of targets){
+    if(level >= 2){
+      t.x += t.vx * dt;
+      t.y += t.vy * dt;
+      const margin = t.r;
+      if(t.x < margin){ t.x = margin; t.vx *= -1; }
+      if(t.x > canvas.width - margin){ t.x = canvas.width - margin; t.vx *= -1; }
+      const top = hudSafeTop(), bottom = canvas.height - margin - canvas.height*0.04;
+      if(t.y < top){ t.y = top; t.vy *= -1; }
+      if(t.y > bottom){ t.y = bottom; t.vy *= -1; }
+    }
+  }
+
+  // flashes fade
+  for(const f of flashes) f.life -= dt*2.2;
+  flashes = flashes.filter(f => f.life > 0);
+}
+
+function drawTarget(t){
+  if(!t.visible) return;
+  const {x,y,r} = t;
+  ctx.save();
+  if(t.bonus){
+    // secret bonus target: all orange rings, with a glow to stand out
+    ctx.shadowColor = '#ffb020';
+    ctx.shadowBlur = 20;
+    ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fillStyle = '#ffb020'; ctx.fill();
+    ctx.beginPath(); ctx.arc(x,y,r*0.72,0,Math.PI*2); ctx.fillStyle = '#e8e4d8'; ctx.fill();
+    ctx.beginPath(); ctx.arc(x,y,r*0.44,0,Math.PI*2); ctx.fillStyle = '#ffb020'; ctx.fill();
+    ctx.beginPath(); ctx.arc(x,y,r*0.18,0,Math.PI*2); ctx.fillStyle = '#e8e4d8'; ctx.fill();
+  } else {
+    // regular rings
+    ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fillStyle = '#e8e4d8'; ctx.fill();
+    ctx.beginPath(); ctx.arc(x,y,r*0.72,0,Math.PI*2); ctx.fillStyle = '#ff3b3b'; ctx.fill();
+    ctx.beginPath(); ctx.arc(x,y,r*0.44,0,Math.PI*2); ctx.fillStyle = '#e8e4d8'; ctx.fill();
+    ctx.beginPath(); ctx.arc(x,y,r*0.18,0,Math.PI*2); ctx.fillStyle = '#ffb020'; ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.restore();
+}
+
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  // background: range floor gradient
+  const g = ctx.createLinearGradient(0,0,0,canvas.height);
+  g.addColorStop(0,'#0a0d14');
+  g.addColorStop(1,'#161c27');
+  ctx.fillStyle = g;
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  // faint horizontal range lines
+  ctx.strokeStyle = 'rgba(255,176,32,0.06)';
+  ctx.lineWidth = 1;
+  for(let i=1;i<6;i++){
+    const yy = canvas.height*0.15 + i*(canvas.height*0.7/6);
+    ctx.beginPath(); ctx.moveTo(0,yy); ctx.lineTo(canvas.width,yy); ctx.stroke();
+  }
+
+  for(const t of targets) drawTarget(t);
+
+  for(const f of flashes){
+    ctx.save();
+    ctx.globalAlpha = Math.max(f.life,0);
+    ctx.beginPath();
+    ctx.arc(f.x, f.y, f.r * (1 + (1-f.life)*1.6), 0, Math.PI*2);
+    ctx.strokeStyle = f.color; ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function loop(t){
+  if(!running){ return; }
+  const dt = Math.min((t - lastTime)/1000, 0.05);
+  lastTime = t;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+document.getElementById('startBtn').addEventListener('click', startGame);
+document.getElementById('restartBtn').addEventListener('click', startGame);
+
+// ==== FORMULAIRE DE CONTACT / QUESTIONS ====
+const contactScreen = document.getElementById('contactScreen');
+const contactForm = document.getElementById('contactForm');
+const contactName = document.getElementById('contactName');
+const contactMessage = document.getElementById('contactMessage');
+const contactSendBtn = document.getElementById('contactSendBtn');
+const contactStatus = document.getElementById('contactStatus');
+const openContactBtn = document.getElementById('openContactBtn');
+const openContactFromStartBtn = document.getElementById('openContactFromStartBtn');
+const contactCloseBtn = document.getElementById('contactCloseBtn');
+let contactOrigin = 'levelEnd';
+
+openContactBtn.addEventListener('click', ()=>{
+  contactOrigin = 'levelEnd';
+  levelEndScreen.style.display = 'none';
+  contactStatus.textContent = '';
+  contactScreen.style.display = 'flex';
+});
+
+openContactFromStartBtn.addEventListener('click', ()=>{
+  contactOrigin = 'start';
+  startScreen.style.display = 'none';
+  contactStatus.textContent = '';
+  contactScreen.style.display = 'flex';
+});
+
+function returnToContactOrigin(){
+  contactScreen.style.display = 'none';
+  if(contactOrigin === 'start'){
+    startScreen.style.display = 'flex';
+  }else{
+    levelEndScreen.style.display = 'flex';
+  }
+}
+
+contactCloseBtn.addEventListener('click', returnToContactOrigin);
+
+contactForm.addEventListener('submit', async (e)=>{
+  e.preventDefault();
+  const messageText = contactMessage.value.trim();
+  if(!messageText) return;
+
+  contactSendBtn.disabled = true;
+  contactSendBtn.textContent = 'ENVOI...';
+  contactStatus.textContent = '';
+
+  const payload = {
+    prenom: contactName.value.trim() || 'Anonyme',
+    message: messageText,
+    niveau: level,
+    score: score,
+    date: new Date().toISOString(),
+    repondu: false,
+    reponse: ''
+  };
+
+  try{
+    if(!db) throw new Error('Firebase non configure');
+    await db.collection('questions').add(payload);
+    contactStatus.textContent = 'Message envoye, merci !';
+    contactStatus.style.color = 'var(--laser)';
+    contactMessage.value = '';
+    contactName.value = '';
+    setTimeout(returnToContactOrigin, 1500);
+  }catch(err){
+    console.error(err);
+    contactStatus.textContent = "Erreur d'envoi, reessaie plus tard.";
+    contactStatus.style.color = 'var(--red)';
+  }finally{
+    contactSendBtn.disabled = false;
+    contactSendBtn.textContent = 'ENVOYER';
+  }
+});
+
+// ==== AFFICHAGE PUBLIC DES QUESTIONS/REPONSES ====
+const answersScreen = document.getElementById('answersScreen');
+const answersList = document.getElementById('answersList');
+const openAnswersBtn = document.getElementById('openAnswersBtn');
+const answersCloseBtn = document.getElementById('answersCloseBtn');
+
+openAnswersBtn.addEventListener('click', async ()=>{
+  startScreen.style.display = 'none';
+  answersScreen.style.display = 'flex';
+  answersList.innerHTML = '<div class="qaEmpty">Chargement...</div>';
+  try{
+    if(!db) throw new Error('Firebase non configure');
+    const snapshot = await db.collection('questions')
+      .where('repondu', '==', true)
+      .get();
+    if(snapshot.empty){
+      answersList.innerHTML = '<div class="qaEmpty">Aucune reponse pour le moment.</div>';
+      return;
+    }
+    const docs = [];
+    snapshot.forEach(doc=> docs.push(doc.data()));
+    docs.sort((a,b)=> new Date(b.date) - new Date(a.date));
+    answersList.innerHTML = '';
+    docs.forEach(d=>{
+      const card = document.createElement('div');
+      card.className = 'qaCard';
+
+      const fmt = (iso)=> new Date(iso).toLocaleString('fr-FR', {day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit'});
+
+      const qMeta = document.createElement('div');
+      qMeta.className = 'qaMeta';
+      qMeta.textContent = (d.prenom || 'Anonyme') + ' \u2014 ' + fmt(d.date);
+
+      const q = document.createElement('div');
+      q.className = 'q';
+      q.textContent = d.message;
+
+      const aMeta = document.createElement('div');
+      aMeta.className = 'qaMeta';
+      aMeta.textContent = 'Reponse \u2014 ' + (d.dateReponse ? fmt(d.dateReponse) : fmt(d.date));
+
+      const a = document.createElement('div');
+      a.className = 'a';
+      a.textContent = d.reponse;
+
+      card.appendChild(qMeta);
+      card.appendChild(q);
+      card.appendChild(aMeta);
+      card.appendChild(a);
+      answersList.appendChild(card);
+    });
+  }catch(err){
+    console.error(err);
+    answersList.innerHTML = '<div class="qaEmpty">Erreur de chargement.</div>';
+  }
+});
+
+answersCloseBtn.addEventListener('click', ()=>{
+  answersScreen.style.display = 'none';
+  startScreen.style.display = 'flex';
+});
+
+// initial static draw
+draw();
+</script>
+</body>
+</html>
